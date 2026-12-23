@@ -83,6 +83,7 @@ gh plan --web
 
 gh-plan serves the page itself, from a small web server that only this machine can reach, and opens the page in the browser that `gh` uses. Nothing is written to disk. The page works as follows:
 
+- The flowchart fits the window and is centered, and it is never drawn larger than its actual size. The wheel, or a pinch on a touchpad, zooms around the pointer, and a drag moves the flowchart. Two buttons bring back the fitted view or the actual size.
 - Each issue links to its page on GitHub, and the node of the issues that the view leaves out links to the view of every issue.
 - Reloading the page reads the project again, so the flowchart is always current.
 - When you close the page, gh-plan stops ten seconds later. You can also stop it with Ctrl-C.
