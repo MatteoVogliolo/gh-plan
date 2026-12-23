@@ -19,9 +19,9 @@ var hexColors = map[string]string{
 	"PURPLE": "#ab7df8",
 }
 
-// mermaidHeader opens the code block that GitHub draws as a flowchart, and sets the layout of the flowchart.
-// It leaves the theme to the page: GitHub draws the flowchart with its light or its dark theme, which give the text and the lines their colors.
-const mermaidHeader = "```mermaid\n" + `---
+// mermaidHeader sets the layout of the flowchart and leaves the theme to the page.
+// GitHub, and the page of gh plan --web, draw the flowchart with a light or a dark theme, which gives the text and the lines their colors.
+const mermaidHeader = `---
 config:
   layout: elk
   flowchart:
@@ -34,11 +34,18 @@ flowchart LR
 `
 
 // WriteMermaid writes the view as a Mermaid flowchart, inside a Markdown code block whose language is mermaid.
+func (v View) WriteMermaid(w io.Writer) error {
+	_, err := io.WriteString(w, "```mermaid\n"+v.flowchart(false)+"```\n")
+	return err
+}
+
+// flowchart writes the view as a Mermaid flowchart.
 // An arrow goes from an issue to an issue that it blocks, and only from a direct blocker, so the work flows from left to right with few lines.
 // Each issue is tinted with the color that the project gives its status.
 // An issue that no open issue blocks has a solid border, and an issue that waits on another issue has a dashed one.
 // The issues beyond the horizon are one node, which the shown issues that block them point to.
-func (v View) WriteMermaid(w io.Writer) error {
+// With links, each issue links to its page on GitHub, and the node of the issues beyond the horizon links to the view of every issue.
+func (v View) flowchart(links bool) string {
 	var b strings.Builder
 	b.WriteString(mermaidHeader)
 
@@ -63,10 +70,18 @@ func (v View) WriteMermaid(w io.Writer) error {
 				class = "waiting_" + color
 			}
 			classes[class] = append(classes[class], nodeID(i.Ref))
+			if links {
+				fmt.Fprintf(&b, "  click %s href \"%s\" _blank\n", nodeID(i.Ref), escapeLabel(i.URL))
+			}
 		}
 	}
 	if v.Hidden > 0 {
-		fmt.Fprintf(&b, "  later[\"%s<br/><small>gh plan --mermaid --all</small>\"]\n", moreIssues(v.Hidden))
+		if links {
+			fmt.Fprintf(&b, "  later[\"%s<br/><small>Show every issue</small>\"]\n", moreIssues(v.Hidden))
+			b.WriteString("  click later href \"?all\" _self\n")
+		} else {
+			fmt.Fprintf(&b, "  later[\"%s<br/><small>gh plan --mermaid --all</small>\"]\n", moreIssues(v.Hidden))
+		}
 		classes["later"] = []string{"later"}
 	}
 
@@ -102,9 +117,7 @@ func (v View) WriteMermaid(w io.Writer) error {
 		}
 		fmt.Fprintf(&b, "  class %s %s\n", strings.Join(classes[name], ","), name)
 	}
-	b.WriteString("```\n")
-	_, err := io.WriteString(w, b.String())
-	return err
+	return b.String()
 }
 
 // sortedOpen returns the open issues of the plan, ordered by ref.

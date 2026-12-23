@@ -1,0 +1,232 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+// mermaidScript is the one-file build of Mermaid, which holds the ELK layout too.
+// The browser loads it from jsDelivr, a public CDN that serves the files of the packages on npm,
+// and runs it only if it matches the hash, so a changed copy of the file never runs.
+const (
+	mermaidScript    = "https://cdn.jsdelivr.net/npm/mermaid@12.3.0/dist/mermaid.min.js"
+	mermaidIntegrity = "sha384-HHW54r639fK42Ip0coGF3mz8oSiGn0eEoWNTLs75X7H63pLSDBa0Tqs0RwGmLlXE"
+)
+
+// grace is how long the server waits, once no page is open, before it stops.
+// A reload closes the page and opens it again, which takes less than that.
+const grace = 10 * time.Second
+
+var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan of {{.Project}}</title>
+<style>
+  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+  body { margin: 1.5rem; }
+  header { display: flex; gap: 1.5rem; align-items: baseline; flex-wrap: wrap; margin-bottom: 1rem; }
+  h1 { font-size: 1.25rem; margin: 0; }
+  p { margin: 0; color: GrayText; }
+  #stopped { display: none; color: #f85149; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Plan of {{.Project}}</h1>
+  <p>Read at {{.Read}}. Reload the page to read the project again.</p>
+  <p><a href="{{if .All}}?{{else}}?all{{end}}">{{if .All}}Show now and next{{else}}Show every issue{{end}}</a></p>
+  <p id="stopped">gh plan has stopped. Run it again to see the plan.</p>
+</header>
+<div id="plan"></div>
+<script src="{{.Script}}" integrity="{{.Integrity}}" crossorigin="anonymous"></script>
+<script>
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  // The flowchart keeps its size, and the page scrolls when the flowchart is wider than the window.
+  mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: dark ? "dark" : "default", flowchart: { useMaxWidth: false } });
+  mermaid.render("flowchart", {{.Flowchart}}).then(({ svg, bindFunctions }) => {
+    const plan = document.getElementById("plan");
+    plan.innerHTML = svg;
+    bindFunctions?.(plan);
+  });
+  // The open connection tells gh plan that the page is open. When it closes, gh plan stops.
+  new EventSource("open").onerror = (e) => {
+    e.target.close();
+    document.getElementById("stopped").style.display = "block";
+  };
+</script>
+</body>
+</html>
+`))
+
+// serveWeb serves the view as a page on this machine, opens it in the browser, and returns once no page has been open for the grace period.
+// Each request for the page reads the project again.
+func serveWeb(w io.Writer, p Project, all bool) error {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	token := make([]byte, 16)
+	rand.Read(token)
+	s := newWebServer(p.String(), hex.EncodeToString(token), func(all bool) (View, error) {
+		plan, err := load(p)
+		return plan.View(p.Owner, all), err
+	})
+	srv := &http.Server{Handler: s}
+	go srv.Serve(ln)
+	defer srv.Close()
+
+	url := fmt.Sprintf("http://localhost:%d/%s/", ln.Addr().(*net.TCPAddr).Port, s.token)
+	if all {
+		url += "?all"
+	}
+	fmt.Fprintf(w, "The plan is at %s\nClose the page, or press Ctrl-C, to stop.\n", url)
+	if err := openBrowser(url); err != nil {
+		fmt.Fprintf(w, "Open the address in a browser: %v\n", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	select {
+	case <-ctx.Done():
+	case <-s.done:
+	}
+	return nil
+}
+
+// webServer serves the page under a random token, so that other users and other sites cannot read it.
+type webServer struct {
+	project string
+	token   string
+	read    func(all bool) (View, error)
+	grace   time.Duration
+
+	mu    sync.Mutex
+	open  int
+	once  sync.Once
+	done  chan struct{}
+	timer *time.Timer
+}
+
+func newWebServer(project, token string, read func(all bool) (View, error)) *webServer {
+	return &webServer{project: project, token: token, read: read, grace: grace, done: make(chan struct{})}
+}
+
+func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	switch r.URL.Path {
+	case "/" + s.token + "/":
+		s.enter()
+		defer s.leave()
+		s.servePage(w, r)
+	case "/" + s.token + "/open":
+		s.enter()
+		defer s.leave()
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		io.WriteString(w, ": open\n\n")
+		http.NewResponseController(w).Flush()
+		select {
+		case <-r.Context().Done():
+		case <-s.done:
+		}
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func (s *webServer) servePage(w http.ResponseWriter, r *http.Request) {
+	all := r.URL.Query().Has("all")
+	v, err := s.read(all)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	pageTemplate.Execute(w, map[string]any{
+		"Project":   s.project,
+		"Read":      time.Now().Format("15:04"),
+		"All":       all,
+		"Script":    mermaidScript,
+		"Integrity": mermaidIntegrity,
+		"Flowchart": v.flowchart(true),
+	})
+}
+
+// enter counts a request that keeps the server running.
+func (s *webServer) enter() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.open++
+	if s.timer != nil {
+		s.timer.Stop()
+	}
+}
+
+// leave ends a request, and stops the server after the grace period if no other request has come by then.
+func (s *webServer) leave() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.open--
+	if s.open > 0 {
+		return
+	}
+	s.timer = time.AfterFunc(s.grace, func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.open == 0 {
+			s.once.Do(func() { close(s.done) })
+		}
+	})
+}
+
+// openBrowser opens the address with the browser that gh uses: GH_BROWSER, then the browser setting of gh, then BROWSER, then the default browser of the system.
+func openBrowser(url string) error {
+	browser := os.Getenv("GH_BROWSER")
+	if browser == "" {
+		out, _ := gh("config", "get", "browser")
+		browser = strings.TrimSpace(string(out))
+	}
+	if browser == "" {
+		browser = os.Getenv("BROWSER")
+	}
+	var args []string
+	switch {
+	case browser != "":
+		args = append(strings.Fields(browser), url)
+	case runtime.GOOS == "darwin":
+		args = []string{"open", url}
+	case runtime.GOOS == "windows":
+		args = []string{"rundll32", "url.dll,FileProtocolHandler", url}
+	default:
+		for _, name := range []string{"xdg-open", "wslview", "x-www-browser", "www-browser"} {
+			if _, err := exec.LookPath(name); err == nil {
+				args = []string{name, url}
+				break
+			}
+		}
+		if args == nil {
+			return fmt.Errorf("no browser found; set the BROWSER environment variable")
+		}
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}

@@ -3,7 +3,7 @@
 # gh-plan
 <!-- vale Project.Headings = YES -->
 
-gh-plan is an extension of [`gh`](https://cli.github.com), the GitHub command-line tool, that shows the order of the work in a GitHub project. It reads the issues of the project and GitHub's "blocked by" links between them. It then shows the open issues in the order that the links allow, as text in the terminal or as a Mermaid flowchart for GitHub.
+gh-plan is an extension of [`gh`](https://cli.github.com), the GitHub command-line tool, that shows the order of the work in a GitHub project. It reads the issues of the project and GitHub's "blocked by" links between them. It then shows the open issues in the order that the links allow, as text in the terminal, as a flowchart in the browser, or as a Mermaid flowchart for GitHub.
 
 gh-plan only reads. The issues, their links, and the project's `Status` field are the plan, and you change them in GitHub as usual.
 
@@ -72,6 +72,25 @@ Later: 1 more issue. Run gh plan --all to see them.
 ```
 
 The first line of an issue gives its status, the issues it waits on, and the number of open issues that wait on it. In a terminal, each status has the color that the project gives it. The output has no colors when it goes to a file or a pipe, or when the `NO_COLOR` environment variable is set.
+
+## See the plan in the browser
+
+The following command shows the plan as a flowchart in the browser:
+
+```bash
+gh plan --web
+```
+
+gh-plan serves the page itself, from a small web server that only this machine can reach, and opens the page in the browser that `gh` uses. Nothing is written to disk. The page works as follows:
+
+- Each issue links to its page on GitHub, and the node of the issues that the view leaves out links to the view of every issue.
+- Reloading the page reads the project again, so the flowchart is always current.
+- When you close the page, gh-plan stops ten seconds later. You can also stop it with Ctrl-C.
+- The address holds a random token, so other users of the machine and other sites can't read the page.
+
+The browser loads [Mermaid](https://mermaid.js.org), the library that draws the flowchart, from [jsDelivr](https://www.jsdelivr.com), a public CDN that serves the files of the packages on npm. The flowchart itself comes only from gh-plan, so jsDelivr receives a request for a public file and never your issues. The page names one version of Mermaid and the hash of its file, and the browser refuses a copy that does not match the hash.
+
+gh-plan opens the first browser that it finds in the following order: the `GH_BROWSER` environment variable, the `browser` setting of `gh`, the `BROWSER` environment variable, and then the default browser of the system. When it finds none, open the address that it prints.
 
 ## Draw the plan as a flowchart
 
@@ -146,6 +165,12 @@ To try a change, build the binary in the clone and install the clone as the exte
 
 ```bash
 go build && gh extension install .
+```
+
+To use another version of Mermaid on the page, change `mermaidScript` in `web.go`, and set `mermaidIntegrity` to the hash of the new file, which the following command prints:
+
+```bash
+curl -sL <the address of mermaidScript> | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
 To release a version, push a tag such as `v1.2.0` on `main`. The `release` workflow builds the binaries for every platform with [gh-extension-precompile](https://github.com/cli/gh-extension-precompile) and attaches them to the release.
