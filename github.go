@@ -55,6 +55,8 @@ type Project struct {
 	Owner  string
 	Number int
 	ID     string
+	Title  string
+	URL    string
 }
 
 func (p Project) String() string {
@@ -78,11 +80,15 @@ func findProject(flag string) (Project, error) {
 		if err != nil {
 			return p, err
 		}
-		out, err := gh("project", "view", strconv.Itoa(p.Number), "--owner", p.Owner, "--format", "json", "--jq", ".id")
+		out, err := gh("project", "view", strconv.Itoa(p.Number), "--owner", p.Owner, "--format", "json", "--jq", `.id + "\t" + .title + "\t" + .url`)
 		if err != nil {
 			return p, err
 		}
-		p.ID = strings.TrimSpace(string(out))
+		fields := strings.SplitN(strings.TrimSpace(string(out)), "\t", 3)
+		if len(fields) != 3 {
+			return p, fmt.Errorf("project %s: unexpected answer from gh project view: %q", p, out)
+		}
+		p.ID, p.Title, p.URL = fields[0], fields[1], fields[2]
 		return p, nil
 	}
 
@@ -98,6 +104,8 @@ func findProject(flag string) (Project, error) {
 				Nodes []struct {
 					ID     string `json:"id"`
 					Number int    `json:"number"`
+					Title  string `json:"title"`
+					URL    string `json:"url"`
 					Closed bool   `json:"closed"`
 					Owner  struct {
 						Login string `json:"login"`
@@ -109,7 +117,7 @@ func findProject(flag string) (Project, error) {
 	const query = `query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
     projectsV2(first: 20) {
-      nodes { id number closed owner { ... on Organization { login } ... on User { login } } }
+      nodes { id number title url closed owner { ... on Organization { login } ... on User { login } } }
     }
   }
 }`
@@ -119,7 +127,7 @@ func findProject(flag string) (Project, error) {
 	var open []Project
 	for _, n := range data.Repository.ProjectsV2.Nodes {
 		if !n.Closed {
-			open = append(open, Project{Owner: n.Owner.Login, Number: n.Number, ID: n.ID})
+			open = append(open, Project{Owner: n.Owner.Login, Number: n.Number, ID: n.ID, Title: n.Title, URL: n.URL})
 		}
 	}
 	switch len(open) {

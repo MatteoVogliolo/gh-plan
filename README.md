@@ -128,10 +128,10 @@ config:
     wrappingWidth: 240
 ---
 flowchart LR
-  octo_api_14("<small>api#14, In progress</small><br/>Accounts can sign in with a passkey")
-  octo_api_20("<small>api#20, To do</small><br/>Rate limits on the public endpoints")
-  octo_api_15("<small>api#15, To do</small><br/>Passkeys are stored per account")
-  octo_web_31("<small>web#31, To do</small><br/>The settings page lists the passkeys")
+  octo_api_14["<small>api#14, In progress</small><br/>Accounts can sign in with a passkey"]
+  octo_api_20["<small>api#20, To do</small><br/>Rate limits on the public endpoints"]
+  octo_api_15["<small>api#15, To do</small><br/>Passkeys are stored per account"]
+  octo_web_31["<small>web#31, To do</small><br/>The settings page lists the passkeys"]
   later["1 more issue<br/><small>gh plan --mermaid --all</small>"]
   octo_api_14 --> octo_api_15
   octo_api_14 --> octo_web_31

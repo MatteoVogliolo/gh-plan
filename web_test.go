@@ -11,7 +11,7 @@ import (
 
 func testWebServer(t *testing.T) *webServer {
 	plan := testPlan(t)
-	return newWebServer("octo/1", "token", func(all bool) (View, error) {
+	return newWebServer(Project{Owner: "octo", Number: 1, Title: "Octo plan", URL: "https://github.com/orgs/octo/projects/1"}, "token", func(all bool) (View, error) {
 		return plan.View("octo", all), nil
 	})
 }
@@ -30,7 +30,8 @@ func TestWebServerServesThePageUnderItsToken(t *testing.T) {
 		t.Fatalf("the page answers %d:\n%s", code, body)
 	}
 	for _, want := range []string{
-		`<title>Plan of octo/1</title>`,
+		`<title>Octo plan</title>`,
+		`<a href="https://github.com/orgs/octo/projects/1" target="_blank" title="Open the project on GitHub">octo/1</a>`,
 		`src="` + mermaidScript + `" integrity="` + mermaidIntegrity + `"`,
 		`click octo_app_2 href \"u2\" _blank`,
 		`click later href \"?all\" _self`,

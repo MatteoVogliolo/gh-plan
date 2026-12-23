@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -35,59 +36,74 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Plan of {{.Project}}</title>
+<title>{{.Title}}</title>
 <style>
+  /* A terminal window: a charcoal title bar with a blue rule, square controls, monospace names.
+     The colors are Tokyo Night and Tokyo Night Light; the bar is charcoal in both. */
   :root {
     color-scheme: light dark;
-    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --subtle: #f6f8fa; --danger: #d1242f;
+    --bg: light-dark(#e1e2e7, #1a1b26); --ink: light-dark(#343b58, #c0caf5); --mute: light-dark(#5c627d, #9099c4);
+    --line: light-dark(#7c8199, #737aa2);
+    --bar: #16161e; --bar-ink: #c0caf5; --bar-mute: #9099c4; --bar-line: #3b4261; --status: #7aa2f7; --stop: #f7768e;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
     font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0d1117; --fg: #f0f6fc; --muted: #9198a1; --border: #3d444d; --subtle: #151b23; --danger: #f85149; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; background: var(--bar); color: var(--bar-ink); border-bottom: 3px solid var(--status); }
+  .title { flex: 1; display: flex; align-items: baseline; gap: 14px; min-width: 0; }
+  h1 { font: 700 20px var(--mono); margin: 0; white-space: nowrap; }
+  .title span { font: 13px var(--mono); color: var(--bar-mute); white-space: nowrap; }
+  .title a { color: var(--status); text-decoration: none; }
+  .title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+  #stopped { display: none; font: 13px var(--mono); color: var(--stop); }
+  .controls { display: flex; }
+  button, .controls a {
+    font: 13px var(--mono); height: 30px; padding: 0 12px; display: inline-flex; align-items: center;
+    cursor: pointer; text-decoration: none; color: var(--bar-ink); background: transparent;
+    border: 2px solid var(--bar-line); border-radius: 0;
   }
-  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
-  h1 { font-size: 16px; font-weight: 600; margin: 0; }
-  .title { flex: 1; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-  .muted { color: var(--muted); font-size: 12px; }
-  button, .switch a {
-    font: inherit; font-size: 12px; font-weight: 500; height: 28px; padding: 0 12px;
-    display: inline-flex; align-items: center; cursor: pointer; text-decoration: none;
-    color: var(--fg); background: var(--subtle); border: 1px solid var(--border); border-radius: 6px;
-  }
-  button:hover, .switch a:hover { border-color: var(--muted); }
-  .switch, .group { display: flex; }
-  .switch a:not(:last-child), .group button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .switch a:not(:first-child), .group button:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
-  .switch a[aria-current] { background: var(--bg); font-weight: 600; position: relative; }
-  #stopped { display: none; color: var(--danger); font-size: 12px; }
+  .controls > :not(:first-child) { margin-left: -2px; }
+  button:hover, .controls a:hover { border-color: var(--status); position: relative; }
+  .controls a[aria-current] { background: var(--status); border-color: var(--status); color: var(--bar); font-weight: 700; position: relative; }
+  :focus-visible { outline: 2px solid var(--status); outline-offset: 2px; }
   main { flex: 1; position: relative; }
-  #plan { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
+  #plan { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
   #plan.dragging { cursor: grabbing; }
+  #plan a { -webkit-user-drag: none; }
   #plan svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; }
-  .hint { position: absolute; left: 16px; bottom: 12px; pointer-events: none; }
+  .legend { position: absolute; left: 20px; bottom: 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--mute); pointer-events: none; }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .legend i { display: inline-block; width: 22px; height: 14px; border: 2px solid var(--line); }
+  .legend i.waits { border-style: dashed; border-width: 1px; }
 </style>
 </head>
 <body>
 <header>
   <div class="title">
-    <h1>Plan of {{.Project}}</h1>
-    <span class="muted">Read at {{.Read}}</span>
+    <h1>{{.Title}}</h1>
+    <span><a href="{{.URL}}" target="_blank" title="Open the project on GitHub">{{.Project}}</a>, read at {{.Read}}</span>
   </div>
-  <span id="stopped">gh plan has stopped: run it again to see the plan</span>
-  <nav class="switch">
+  <span id="stopped">gh plan has stopped: run it again</span>
+  <nav class="controls" aria-label="Issues">
     <a href="?"{{if not .All}} aria-current="page"{{end}}>Now and next</a>
     <a href="?all"{{if .All}} aria-current="page"{{end}}>Every issue</a>
   </nav>
-  <div class="group">
+  <div class="controls">
     <button id="fit" title="Fit the flowchart to the window">Fit</button>
     <button id="actual" title="Show the flowchart at its actual size">100%</button>
   </div>
-  <button id="reload" title="Read the project again" onclick="location.reload()">Reload</button>
+  <div class="controls">
+    <button id="reload" title="Read the project again" onclick="location.reload()">Reload</button>
+  </div>
 </header>
 <main>
   <div id="plan"></div>
-  <div class="hint muted">Solid border: no open issue blocks it. Dashed border: it waits on an open issue.<br>Scroll to zoom, drag to move.</div>
+  <div class="legend">
+    <span><i></i>No open issue blocks it</span>
+    <span><i class="waits"></i>Waits on an open issue</span>
+    <span>Scroll to zoom, drag to move</span>
+  </div>
 </main>
 <script src="{{.Script}}" integrity="{{.Integrity}}" crossorigin="anonymous"></script>
 <script>
@@ -141,6 +157,7 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
     // A press that moves more than a few pixels is a drag, and it does not open the link under the pointer.
     let drag = null, moved = false;
     plan.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
       drag = { x: e.clientX - x, y: e.clientY - y, startX: e.clientX, startY: e.clientY };
       moved = false;
     });
@@ -178,7 +195,7 @@ func serveWeb(w io.Writer, p Project, all bool) error {
 	}
 	token := make([]byte, 16)
 	rand.Read(token)
-	s := newWebServer(p.String(), hex.EncodeToString(token), func(all bool) (View, error) {
+	s := newWebServer(p, hex.EncodeToString(token), func(all bool) (View, error) {
 		plan, err := load(p)
 		return plan.View(p.Owner, all), err
 	})
@@ -206,7 +223,7 @@ func serveWeb(w io.Writer, p Project, all bool) error {
 
 // webServer serves the page under a random token, so that other users and other sites cannot read it.
 type webServer struct {
-	project string
+	project Project
 	token   string
 	read    func(all bool) (View, error)
 	grace   time.Duration
@@ -218,7 +235,7 @@ type webServer struct {
 	timer *time.Timer
 }
 
-func newWebServer(project, token string, read func(all bool) (View, error)) *webServer {
+func newWebServer(project Project, token string, read func(all bool) (View, error)) *webServer {
 	return &webServer{project: project, token: token, read: read, grace: grace, done: make(chan struct{})}
 }
 
@@ -254,7 +271,9 @@ func (s *webServer) servePage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	pageTemplate.Execute(w, map[string]any{
-		"Project":   s.project,
+		"Title":     cmp.Or(s.project.Title, s.project.String()),
+		"Project":   s.project.String(),
+		"URL":       s.project.URL,
 		"Read":      time.Now().Format("15:04"),
 		"All":       all,
 		"Script":    mermaidScript,
