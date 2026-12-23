@@ -38,11 +38,14 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <title>Plan of {{.Project}}</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { margin: 1.5rem; }
-  header { display: flex; gap: 1.5rem; align-items: baseline; flex-wrap: wrap; margin-bottom: 1rem; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; gap: 1.5rem; align-items: baseline; flex-wrap: wrap; padding: 1rem 1.5rem; }
   h1 { font-size: 1.25rem; margin: 0; }
   p { margin: 0; color: GrayText; }
   #stopped { display: none; color: #f85149; }
+  #plan { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; }
+  #plan.dragging { cursor: grabbing; }
+  #plan svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; }
 </style>
 </head>
 <body>
@@ -50,19 +53,80 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
   <h1>Plan of {{.Project}}</h1>
   <p>Read at {{.Read}}. Reload the page to read the project again.</p>
   <p><a href="{{if .All}}?{{else}}?all{{end}}">{{if .All}}Show now and next{{else}}Show every issue{{end}}</a></p>
+  <p>Scroll to zoom, drag to move. <button id="fit">Fit to window</button> <button id="actual">Actual size</button></p>
   <p id="stopped">gh plan has stopped. Run it again to see the plan.</p>
 </header>
 <div id="plan"></div>
 <script src="{{.Script}}" integrity="{{.Integrity}}" crossorigin="anonymous"></script>
 <script>
+  const plan = document.getElementById("plan");
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
-  // The flowchart keeps its size, and the page scrolls when the flowchart is wider than the window.
   mermaid.initialize({ startOnLoad: false, securityLevel: "loose", theme: dark ? "dark" : "default", flowchart: { useMaxWidth: false } });
   mermaid.render("flowchart", {{.Flowchart}}).then(({ svg, bindFunctions }) => {
-    const plan = document.getElementById("plan");
     plan.innerHTML = svg;
     bindFunctions?.(plan);
+    view(plan.querySelector("svg"));
   });
+
+  // view places the flowchart in the window: it fits the flowchart to the window, never above its actual size, and centers it.
+  // The wheel, or a pinch on a touchpad, zooms around the pointer, and a drag moves the flowchart.
+  function view(svg) {
+    const box = svg.viewBox.baseVal;
+    svg.setAttribute("width", box.width);
+    svg.setAttribute("height", box.height);
+    let scale = 1, x = 0, y = 0, fitted = true;
+    const apply = () => { svg.style.transform = "translate(" + x + "px, " + y + "px) scale(" + scale + ")"; };
+    const place = (s) => {
+      const r = plan.getBoundingClientRect();
+      scale = s;
+      x = (r.width - box.width * scale) / 2;
+      y = Math.max(0, (r.height - box.height * scale) / 2);
+      apply();
+    };
+    const fit = () => {
+      const r = plan.getBoundingClientRect();
+      fitted = true;
+      const margin = 24;
+      place(Math.min(1, (r.width - 2 * margin) / box.width, (r.height - 2 * margin) / box.height));
+    };
+    fit();
+    addEventListener("resize", () => { if (fitted) fit(); });
+    document.getElementById("fit").onclick = fit;
+    document.getElementById("actual").onclick = () => { fitted = false; place(1); };
+
+    plan.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const r = plan.getBoundingClientRect();
+      const px = e.clientX - r.left, py = e.clientY - r.top;
+      const s = Math.min(4, Math.max(0.05, scale * Math.exp(-e.deltaY * 0.002)));
+      x = px - (px - x) * s / scale;
+      y = py - (py - y) * s / scale;
+      scale = s;
+      fitted = false;
+      apply();
+    }, { passive: false });
+
+    // A press that moves more than a few pixels is a drag, and it does not open the link under the pointer.
+    let drag = null, moved = false;
+    plan.addEventListener("pointerdown", (e) => {
+      drag = { x: e.clientX - x, y: e.clientY - y, startX: e.clientX, startY: e.clientY };
+      moved = false;
+    });
+    plan.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      if (!moved && Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < 4) return;
+      if (!moved) { moved = true; plan.setPointerCapture(e.pointerId); plan.classList.add("dragging"); }
+      x = e.clientX - drag.x;
+      y = e.clientY - drag.y;
+      fitted = false;
+      apply();
+    });
+    const end = () => { drag = null; plan.classList.remove("dragging"); };
+    plan.addEventListener("pointerup", end);
+    plan.addEventListener("pointercancel", end);
+    plan.addEventListener("click", (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+  }
+
   // The open connection tells gh plan that the page is open. When it closes, gh plan stops.
   new EventSource("open").onerror = (e) => {
     e.target.close();
