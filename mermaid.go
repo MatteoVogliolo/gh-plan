@@ -60,7 +60,7 @@ func (v View) flowchart(links bool) string {
 				label += ", outside the project"
 			}
 			label = "<small>" + escapeLabel(label) + "</small><br/>" + escapeLabel(i.Title)
-			fmt.Fprintf(&b, "  %s(\"%s\")\n", nodeID(i.Ref), label)
+			fmt.Fprintf(&b, "  %s[\"%s\"]\n", nodeID(i.Ref), label)
 			color := i.Color
 			if hexColors[color] == "" {
 				color = "GRAY"

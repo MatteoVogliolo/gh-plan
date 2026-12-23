@@ -173,8 +173,8 @@ func TestWriteMermaid(t *testing.T) {
 	for _, want := range []string{
 		"  layout: elk\n",
 		"flowchart LR\n",
-		`  octo_app_3("<small>app#3</small><br/>Say #quot;three#quot; #lt;now#gt;")`,
-		`  other_tool_9("<small>other/tool#9, outside the project</small><br/>Nine")`,
+		`  octo_app_3["<small>app#3</small><br/>Say #quot;three#quot; #lt;now#gt;"]`,
+		`  other_tool_9["<small>other/tool#9, outside the project</small><br/>Nine"]`,
 		`  later["1 more issue<br/><small>gh plan --mermaid --all</small>"]`,
 		"  octo_app_2 --> octo_app_3\n",
 		"  other_tool_9 --> octo_app_5\n",
