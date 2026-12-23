@@ -94,7 +94,7 @@ func (v View) flowchart(links bool) string {
 				fmt.Fprintf(&b, "  %s --> %s\n", nodeID(r), nodeID(i.Ref))
 			case !toLater[r]:
 				toLater[r] = true
-				fmt.Fprintf(&b, "  %s -.-> later\n", nodeID(r))
+				fmt.Fprintf(&b, "  %s --> later\n", nodeID(r))
 			}
 		}
 	}
