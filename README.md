@@ -85,7 +85,7 @@ gh-plan serves the page itself, from a small web server that only this machine c
 
 - The flowchart fits the window and is centered, and it is never drawn larger than its actual size. The wheel, or a pinch on a touchpad, zooms around the pointer, and a drag moves the flowchart. Two buttons bring back the fitted view or the actual size.
 - Each issue links to its page on GitHub, and the node of the issues that the view leaves out links to the view of every issue.
-- Reloading the page reads the project again, so the flowchart is always current.
+- The Reload button, or a reload of the page, reads the project again, so the flowchart is always current.
 - When you close the page, gh-plan stops ten seconds later. You can also stop it with Ctrl-C.
 - The address holds a random token, so other users of the machine and other sites can't read the page.
 
@@ -135,7 +135,7 @@ flowchart LR
   later["1 more issue<br/><small>gh plan --mermaid --all</small>"]
   octo_api_14 --> octo_api_15
   octo_api_14 --> octo_web_31
-  octo_api_15 -.-> later
+  octo_api_15 --> later
   classDef later fill:transparent,stroke:#9198a1,stroke-dasharray:4 3
   class later later
   classDef ready_GRAY fill:#9198a133,stroke:#9198a1,stroke-width:2px

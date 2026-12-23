@@ -178,7 +178,7 @@ func TestWriteMermaid(t *testing.T) {
 		`  later["1 more issue<br/><small>gh plan --mermaid --all</small>"]`,
 		"  octo_app_2 --> octo_app_3\n",
 		"  other_tool_9 --> octo_app_5\n",
-		"  octo_app_3 -.-> later\n",
+		"  octo_app_3 --> later\n",
 		"  classDef ready_YELLOW fill:#d2992233,stroke:#d29922,stroke-width:2px\n",
 		"  class octo_app_2 ready_YELLOW\n",
 		"  class other_tool_9 ready_GRAY\n",
@@ -193,7 +193,7 @@ func TestWriteMermaid(t *testing.T) {
 	if !strings.HasPrefix(g, "```mermaid\n") || !strings.HasSuffix(g, "\n```\n") {
 		t.Errorf("the flowchart is not one mermaid code block:\n%s", g)
 	}
-	for _, unwanted := range []string{"octo_app_1", "octo_lib_4", "octo_app_2 -.-> later"} {
+	for _, unwanted := range []string{"octo_app_1", "octo_lib_4", "octo_app_2 --> later"} {
 		if strings.Contains(g, unwanted) {
 			t.Errorf("the flowchart holds %q:\n%s", unwanted, g)
 		}

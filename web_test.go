@@ -34,13 +34,13 @@ func TestWebServerServesThePageUnderItsToken(t *testing.T) {
 		`src="` + mermaidScript + `" integrity="` + mermaidIntegrity + `"`,
 		`click octo_app_2 href \"u2\" _blank`,
 		`click later href \"?all\" _self`,
-		`<a href="?all">Show every issue</a>`,
+		`<a href="?" aria-current="page">Now and next</a>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q:\n%s", want, body)
 		}
 	}
-	if _, body := get(t, s, "/token/?all"); !strings.Contains(body, `<a href="?">Show now and next</a>`) || strings.Contains(body, "click later") {
+	if _, body := get(t, s, "/token/?all"); !strings.Contains(body, `<a href="?all" aria-current="page">Every issue</a>`) || strings.Contains(body, "click later") {
 		t.Errorf("the page of every issue is wrong:\n%s", body)
 	}
 	for _, path := range []string{"/", "/other/", "/token"} {

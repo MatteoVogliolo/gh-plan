@@ -37,26 +37,58 @@ var pageTemplate = template.Must(template.New("page").Parse(`<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Plan of {{.Project}}</title>
 <style>
-  :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-  body { margin: 0; height: 100vh; display: flex; flex-direction: column; }
-  header { display: flex; gap: 1.5rem; align-items: baseline; flex-wrap: wrap; padding: 1rem 1.5rem; }
-  h1 { font-size: 1.25rem; margin: 0; }
-  p { margin: 0; color: GrayText; }
-  #stopped { display: none; color: #f85149; }
-  #plan { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; }
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff; --fg: #1f2328; --muted: #59636e; --border: #d1d9e0; --subtle: #f6f8fa; --danger: #d1242f;
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0d1117; --fg: #f0f6fc; --muted: #9198a1; --border: #3d444d; --subtle: #151b23; --danger: #f85149; }
+  }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bg); color: var(--fg); }
+  header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .title { flex: 1; display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  button, .switch a {
+    font: inherit; font-size: 12px; font-weight: 500; height: 28px; padding: 0 12px;
+    display: inline-flex; align-items: center; cursor: pointer; text-decoration: none;
+    color: var(--fg); background: var(--subtle); border: 1px solid var(--border); border-radius: 6px;
+  }
+  button:hover, .switch a:hover { border-color: var(--muted); }
+  .switch, .group { display: flex; }
+  .switch a:not(:last-child), .group button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .switch a:not(:first-child), .group button:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
+  .switch a[aria-current] { background: var(--bg); font-weight: 600; position: relative; }
+  #stopped { display: none; color: var(--danger); font-size: 12px; }
+  main { flex: 1; position: relative; }
+  #plan { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; }
   #plan.dragging { cursor: grabbing; }
   #plan svg { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; }
+  .hint { position: absolute; left: 16px; bottom: 12px; pointer-events: none; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Plan of {{.Project}}</h1>
-  <p>Read at {{.Read}}. Reload the page to read the project again.</p>
-  <p><a href="{{if .All}}?{{else}}?all{{end}}">{{if .All}}Show now and next{{else}}Show every issue{{end}}</a></p>
-  <p>Scroll to zoom, drag to move. <button id="fit">Fit to window</button> <button id="actual">Actual size</button></p>
-  <p id="stopped">gh plan has stopped. Run it again to see the plan.</p>
+  <div class="title">
+    <h1>Plan of {{.Project}}</h1>
+    <span class="muted">Read at {{.Read}}</span>
+  </div>
+  <span id="stopped">gh plan has stopped: run it again to see the plan</span>
+  <nav class="switch">
+    <a href="?"{{if not .All}} aria-current="page"{{end}}>Now and next</a>
+    <a href="?all"{{if .All}} aria-current="page"{{end}}>Every issue</a>
+  </nav>
+  <div class="group">
+    <button id="fit" title="Fit the flowchart to the window">Fit</button>
+    <button id="actual" title="Show the flowchart at its actual size">100%</button>
+  </div>
+  <button id="reload" title="Read the project again" onclick="location.reload()">Reload</button>
 </header>
-<div id="plan"></div>
+<main>
+  <div id="plan"></div>
+  <div class="hint muted">Solid border: no open issue blocks it. Dashed border: it waits on an open issue.<br>Scroll to zoom, drag to move.</div>
+</main>
 <script src="{{.Script}}" integrity="{{.Integrity}}" crossorigin="anonymous"></script>
 <script>
   const plan = document.getElementById("plan");
