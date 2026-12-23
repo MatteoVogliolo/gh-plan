@@ -190,6 +190,9 @@ func TestWriteMermaid(t *testing.T) {
 			t.Errorf("the flowchart lacks %q:\n%s", want, g)
 		}
 	}
+	if !strings.HasPrefix(g, "```mermaid\n") || !strings.HasSuffix(g, "\n```\n") {
+		t.Errorf("the flowchart is not one mermaid code block:\n%s", g)
+	}
 	for _, unwanted := range []string{"octo_app_1", "octo_lib_4", "octo_app_2 -.-> later"} {
 		if strings.Contains(g, unwanted) {
 			t.Errorf("the flowchart holds %q:\n%s", unwanted, g)

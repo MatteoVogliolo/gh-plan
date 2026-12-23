@@ -19,9 +19,9 @@ var hexColors = map[string]string{
 	"PURPLE": "#ab7df8",
 }
 
-// mermaidHeader sets the layout of the flowchart and leaves the theme to the page.
-// GitHub draws the flowchart with its light or its dark theme, which give the text and the lines their colors.
-const mermaidHeader = `---
+// mermaidHeader opens the code block that GitHub draws as a flowchart, and sets the layout of the flowchart.
+// It leaves the theme to the page: GitHub draws the flowchart with its light or its dark theme, which give the text and the lines their colors.
+const mermaidHeader = "```mermaid\n" + `---
 config:
   layout: elk
   flowchart:
@@ -33,7 +33,7 @@ config:
 flowchart LR
 `
 
-// WriteMermaid writes the view as a Mermaid flowchart.
+// WriteMermaid writes the view as a Mermaid flowchart, inside a Markdown code block whose language is mermaid.
 // An arrow goes from an issue to an issue that it blocks, and only from a direct blocker, so the work flows from left to right with few lines.
 // Each issue is tinted with the color that the project gives its status.
 // An issue that no open issue blocks has a solid border, and an issue that waits on another issue has a dashed one.
@@ -102,6 +102,7 @@ func (v View) WriteMermaid(w io.Writer) error {
 		}
 		fmt.Fprintf(&b, "  class %s %s\n", strings.Join(classes[name], ","), name)
 	}
+	b.WriteString("```\n")
 	_, err := io.WriteString(w, b.String())
 	return err
 }

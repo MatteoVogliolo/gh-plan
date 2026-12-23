@@ -75,13 +75,19 @@ The first line of an issue gives its status, the issues it waits on, and the num
 
 ## Draw the plan as a flowchart
 
-The following command prints the plan as a Mermaid flowchart:
+The following command prints the plan as a Mermaid flowchart, inside a Markdown code block whose language is `mermaid`:
 
 ```bash
 gh plan --mermaid
 ```
 
-GitHub draws the flowchart when you paste it in an issue, a comment, or a Markdown file, inside a code block whose language is `mermaid`. The flowchart follows the rules below:
+GitHub draws the flowchart when you paste the output in an issue, a comment, or a Markdown file. The following command writes the flowchart of every open issue into the body of an issue, so that anyone can see the plan on GitHub. It replaces the whole body, so use an issue that holds only the plan, and pin it:
+
+```bash
+gh plan --mermaid --all | gh issue edit <number> --body-file -
+```
+
+The flowchart follows the rules below:
 
 - An arrow goes from an issue to an issue that it blocks, so the work flows from left to right.
 - Each issue is tinted with the color of its status in the project. You change the colors in the settings of the project's `Status` field, and the board and the flowchart follow.
@@ -120,11 +126,11 @@ flowchart LR
   class octo_api_15,octo_web_31 waiting_GRAY
 ```
 
-[mermaid-cli](https://github.com/mermaid-js/mermaid-cli) writes the flowchart to an image with the following commands:
+[mermaid-cli](https://github.com/mermaid-js/mermaid-cli) draws the flowchart as an image with the following commands. For Markdown input it numbers each image, so it writes `plan-1.svg`:
 
 ```bash
-gh plan --mermaid > plan.mmd
-mmdc -i plan.mmd -o plan.svg
+gh plan --mermaid > plan.md
+mmdc -i plan.md -o plan.svg
 ```
 
 ## Contribute

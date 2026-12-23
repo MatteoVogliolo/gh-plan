@@ -17,7 +17,7 @@ Now lists the issues that no open issue blocks, and Next the issues that wait on
 
 Flags:
   --all       Show every open issue, beyond now and next.
-  --mermaid   Print a Mermaid flowchart instead of text.
+  --mermaid   Print a Mermaid flowchart, inside a Markdown code block, instead of text.
   --project   The project, written <owner>/<number>.
               Without it, gh plan uses the one open project linked to the repository of the current folder.
 `
